@@ -1,4 +1,5 @@
 import pyxel
+import random
 
 _startingPosX = 40
 _startingPosY = 40
@@ -9,6 +10,9 @@ _floorPos = 112
 _massValue = 1
 _frictionValueFloor = 0.1
 _frictionValueAir = 0.01
+
+_particleLife = 10
+_particleVelo = 5
 
 #N = mass * gravity
 #Freakyction = frictionValue * N
@@ -25,6 +29,8 @@ class Game():
         self.freakyctionOn = freakyctionOn
 
         self.player = Player(self, _startingPosX, _startingPosY, 0, 0, True, False, False, _massValue, _frictionValueFloor, True)
+
+        self.particles = []
 
         pyxel.run(self.update, self.draw)
 
@@ -62,14 +68,58 @@ class Game():
         if(pyxel.btnp(pyxel.KEY_Q)):
             quit()
 
+        update_entities(self.particles)
+        cleanup_entities(self.particles)
+
         self.player.update()
 
     def draw(self):
         pyxel.cls(0)
         pyxel.text(1, 1, self.statusMessage, 9)
 
+        draw_entities(self.particles)
+
         self.player.draw()
 
+def update_entities(entities):
+    for e in entities:
+        e.update()
+
+def draw_entities(entities):
+    for e in entities:
+        e.draw()
+
+def cleanup_entities(entities):
+    alive = []
+    for e in entities:
+        if e.life > 0:
+            alive.append(e)
+    entities[:] = alive
+
+class Particle:
+    def __init__(self, game, x, y, vx, vy, life, color):
+        self.game = game
+        self.x = x
+        self.y = y
+        self.vx = vx
+        self.vy = vy
+        self.life = life
+        self.color = color
+
+        self.game.particles.append(self)
+
+    def update(self):
+        self.x += self.vx
+        self.vy += self.game.gravity
+        self.y += self.vy
+
+        self.life -= 1
+
+    def draw(self):
+        pyxel.rect(self.x,self.y,2,2,self.color)
+
+def ParticleCreate(game, x, y):
+    Particle(game, x, y, random.randint(-_particleVelo, _particleVelo), random.randint(-_particleVelo, _particleVelo), _particleLife, 10)
 
 
 class Player:
@@ -130,8 +180,11 @@ class Player:
 
         if((self.x <= 0) or (self.x >= _rightWallPos)):
             if(self.game.bouncyModeOn_x):
+                #bounce it!
                 self.velo_x = self.velo_x * -1
+                ParticleCreate(self.game, self.x, self.y)
             else:
+                #ram it
                 self.velo_x = 0
 
             self.isTouchingWall = True
@@ -139,10 +192,15 @@ class Player:
             self.isTouchingWall = False
             self.wasTouchingWall = False
 
+        #can create more particles the more velocity it has
         if((self.y>=_floorPos)):
             if(self.game.bouncyModeOn_y):
+                #bounce!
                 self.velo_y = self.velo_y * -1
+                if(abs(self.velo_y) > 1):
+                    ParticleCreate(self.game, self.x, self.y)
             else:
+                #ramm
                 self.velo_y=0
 
             if(self.onAir):
@@ -150,11 +208,17 @@ class Player:
                 self.onAir = False
 
         if(self.y==0):
+            #bounce
             if(self.game.bouncyModeOn_y):
                 self.velo_y = self.velo_y * -1
+                ParticleCreate(self.game, self.x, self.y)
                 pyxel.play(0,2)
             else:
+                #ram!
                 self.velo_y=0
+
+        if(abs(self.velo_x) > 2 and not self.onAir):
+            ParticleCreate(self.game, self.x+8, self.y+10)
 
         if(self.isTouchingWall and not self.wasTouchingWall):
             pyxel.play(0,2)
