@@ -28,9 +28,11 @@ class Game():
         self.statusMessage = statusMessage
         self.freakyctionOn = freakyctionOn
 
-        self.player = Player(self, _startingPosX, _startingPosY, 0, 0, True, False, False, _massValue, _frictionValueFloor, True)
-
         self.particles = []
+        self.boulders = []
+
+        self.player = Player(self, _startingPosX, _startingPosY, 0, 0, True, False, False, _massValue, True)
+        self.boulder = MiscObject(self, _startingPosX+30, _startingPosY+30, 5, -10, True, False, False, _massValue, False, False)
 
         pyxel.run(self.update, self.draw)
 
@@ -70,6 +72,7 @@ class Game():
 
         update_entities(self.particles)
         cleanup_entities(self.particles)
+        update_entities(self.boulders)
 
         self.player.update()
 
@@ -78,6 +81,7 @@ class Game():
         pyxel.text(1, 1, self.statusMessage, 9)
 
         draw_entities(self.particles)
+        draw_entities(self.boulders)
 
         self.player.draw()
 
@@ -95,6 +99,42 @@ def cleanup_entities(entities):
         if e.life > 0:
             alive.append(e)
     entities[:] = alive
+
+def calculateFriction(game, log, vx, vy, objectMassValue, onAir):
+    freakyction = _frictionValueFloor * objectMassValue * game.gravity
+    freakyction_Air = _frictionValueAir
+
+    if(game.freakyctionOn):
+        if(log):
+            print(f"FrictionValue: {_frictionValueFloor}, Friction: {freakyction:.2f}")
+
+        #mandotary air friction calculation...
+        #yeah we dont ignore the air friction here
+        #because they get value 0 "friction calculation if function"s doesnt work on them
+        if(abs(vx) < freakyction_Air):
+            vx = 0
+        if(abs(vy) < freakyction_Air):
+            vy = 0
+        if(vx>0):
+            vx -= freakyction_Air
+        if(vx<0):
+            vx += freakyction_Air
+        if(vy<0):
+            vy += freakyction_Air
+        if(vy>0):
+            vy -= freakyction_Air
+
+        if(not onAir):
+            if(abs(vx) < freakyction):
+                vx = 0
+            else:
+                if(vx > 0):
+                    vx -= freakyction
+                elif(vx < 0):
+                    vx += freakyction
+
+    return vx, vy
+
 
 class Particle:
     def __init__(self, game, x, y, vx, vy, life, color):
@@ -121,9 +161,81 @@ class Particle:
 def ParticleCreate(game, x, y):
     Particle(game, x, y, random.randint(-_particleVelo, _particleVelo), random.randint(-_particleVelo, _particleVelo), _particleLife, 10)
 
+# TODO: collisions!!!
+class MiscObject:
+    def __init__(self, game, x, y, vx, vy, onAir, isTouchingWall, wasTouchingWall, objectMassValue, jetpack, isPlayer):
+        self.game = game
+        self.x = x
+        self.y = y
+        self.vx = vx
+        self.vy = vy
+        self.onAir = onAir
+        self.isTouchingWall = isTouchingWall
+        self.wasTouchingWall = wasTouchingWall
+        self.objectMassValue = objectMassValue
+        self.isPlayer = isPlayer
 
+        if(not isPlayer):
+            self.game.boulders.append(self)
+
+    def update(self):
+        if(self.y<_floorPos):
+            self.onAir = True
+
+        self.vy += self.game.gravity
+        self.y += self.vy
+        self.x += self.vx
+
+        self.x = min(self.x, _rightWallPos)
+        self.x = max(0, self.x)
+        self.y = min(self.y, _floorPos)
+        self.y = max(0, self.y)
+
+        if(self.x <= 0 or self.x >= _rightWallPos):
+            if(self.game.bouncyModeOn_x):
+                self.vx *= -1
+                ParticleCreate(self.game, self.x, self.y)
+            else:
+                self.vx = 0
+            self.isTouchingWall = True
+        else:
+            self.isTouchingWall = False
+            self.wasTouchingWall = False
+        
+        if(self.y>=_floorPos):
+            if(self.game.bouncyModeOn_y):
+                self.vy *= -1
+                if(abs(self.vy) > 1):
+                    ParticleCreate(self.game, self.x, self.y)
+            else:
+                self.vy = 0
+            if(self.onAir):
+                pyxel.play(0,4)
+                self.onAir = False
+        
+        if(self.y == 0):
+            if(self.game.bouncyModeOn_y):
+                self.vy *= -1
+                ParticleCreate(self.game, self.x, self.y)
+                pyxel.play(0,4)
+            else:
+                self.vy = 0
+        
+        if(abs(self.vx) > 2 and not self.onAir):
+            ParticleCreate(self.game, self.x + 8, self.y + 10)
+        
+        if(self.isTouchingWall and not self.wasTouchingWall):
+            pyxel.play(0,4)
+            self.wasTouchingWall = True
+
+        self.vx, self.vy = calculateFriction(self.game, False, self.vx, self.vy, self.objectMassValue, self.onAir)
+
+    def draw(self):
+        pyxel.blt(self.x, self.y, 0, 16, 0, 16, 16, 0)
+    
+# TODO: make this an inherited object of MiscObject :3
 class Player:
-    def __init__(self, game, x, y, velo_x, velo_y, onAir, isTouchingWall, wasTouchingWall, objectMassValue, frictionValue, jetpack):
+    def __init__(self, game, x, y, velo_x, velo_y, onAir, isTouchingWall, wasTouchingWall, objectMassValue, jetpack):
         self.game = game
         self.x = x
         self.y = y
@@ -133,7 +245,6 @@ class Player:
         self.isTouchingWall = isTouchingWall
         self.wasTouchingWall = wasTouchingWall
         self.objectMassValue = objectMassValue
-        self.frictionValue = frictionValue
         self.jetpack = jetpack
 
     def update(self):
@@ -224,40 +335,11 @@ class Player:
             pyxel.play(0,2)
             self.wasTouchingWall = True
 
-        freakyction = self.frictionValue * self.objectMassValue * self.game.gravity
-        freakyction_Air = _frictionValueAir
-        #friction bullshit
-        if(self.game.freakyctionOn):
-            print(f"FrictionValue: {self.frictionValue}, Friction: {freakyction:.2f}")
-
-            #mandotary air friction calculation...
-            #yeah we dont ignore the air friction here
-            #because they get value 0 "friction calculation if function"s doesnt work on them
-            if(abs(self.velo_x) < freakyction_Air):
-                self.velo_x = 0
-            if(abs(self.velo_y) < freakyction_Air):
-                self.velo_y = 0
-            if(self.velo_x>0):
-                self.velo_x -= freakyction_Air
-            if(self.velo_x<0):
-                self.velo_x += freakyction_Air
-            if(self.velo_y<0):
-                self.velo_y += freakyction_Air
-            if(self.velo_y>0):
-                self.velo_y -= freakyction_Air
-
-            if(not self.onAir):
-                if(abs(self.velo_x) < freakyction):
-                    self.velo_x = 0
-                else:
-                    if(self.velo_x > 0):
-                        self.velo_x -= freakyction
-                    elif(self.velo_x < 0):
-                        self.velo_x += freakyction
+        self.velo_x, self.velo_y = calculateFriction(self.game, True, self.velo_x, self.velo_y, self.objectMassValue, self.onAir)
 
         
     def draw(self):
-        pyxel.blt(self.x,self.y,0,0,0,16,16)
+        pyxel.blt(self.x,self.y,0,0,0,16,16, 0)
 
 
 Game(_gravityVal, False, False, "", True)
