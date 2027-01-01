@@ -31,8 +31,8 @@ class Game():
         self.particles = []
         self.boulders = []
 
-        self.player = Player(self, _startingPosX, _startingPosY, 0, 0, True, False, False, _massValue, True)
-        self.boulder = MiscObject(self, _startingPosX+30, _startingPosY+30, 5, -10, True, False, False, _massValue, False, False)
+        self.player = Player(self, _startingPosX, _startingPosY, 0, 0, 0, 0, 16, 16, True, False, False, _massValue, True, True, 2)
+        self.boulder = MiscObject(self, _startingPosX+30, _startingPosY+30, 5, -10, 16, 0, 16, 16, True, False, False, _massValue, False, 4)
 
         pyxel.run(self.update, self.draw)
 
@@ -163,12 +163,21 @@ def ParticleCreate(game, x, y):
 
 # TODO: collisions!!!
 class MiscObject:
-    def __init__(self, game, x, y, vx, vy, onAir, isTouchingWall, wasTouchingWall, objectMassValue, jetpack, isPlayer):
+    def __init__(self, game, x, y, vx, vy, u, v, w, h, onAir, isTouchingWall, wasTouchingWall, objectMassValue, isPlayer, bounceSound=4):
         self.game = game
+
         self.x = x
         self.y = y
         self.vx = vx
         self.vy = vy
+
+        self.u = u
+        self.v = v
+        self.w = w
+        self.h = h
+
+        self.bounceSound = bounceSound
+
         self.onAir = onAir
         self.isTouchingWall = isTouchingWall
         self.wasTouchingWall = wasTouchingWall
@@ -179,6 +188,7 @@ class MiscObject:
             self.game.boulders.append(self)
 
     def update(self):
+        #what if you add a platform or something......?
         if(self.y<_floorPos):
             self.onAir = True
 
@@ -210,14 +220,14 @@ class MiscObject:
             else:
                 self.vy = 0
             if(self.onAir):
-                pyxel.play(0,4)
+                pyxel.play(0, self.bounceSound)
                 self.onAir = False
         
         if(self.y == 0):
             if(self.game.bouncyModeOn_y):
                 self.vy *= -1
                 ParticleCreate(self.game, self.x, self.y)
-                pyxel.play(0,4)
+                pyxel.play(0, self.bounceSound)
             else:
                 self.vy = 0
         
@@ -225,121 +235,50 @@ class MiscObject:
             ParticleCreate(self.game, self.x + 8, self.y + 10)
         
         if(self.isTouchingWall and not self.wasTouchingWall):
-            pyxel.play(0,4)
+            pyxel.play(0, self.bounceSound)
             self.wasTouchingWall = True
 
         self.vx, self.vy = calculateFriction(self.game, False, self.vx, self.vy, self.objectMassValue, self.onAir)
 
     def draw(self):
-        pyxel.blt(self.x, self.y, 0, 16, 0, 16, 16, 0)
+        pyxel.blt(self.x, self.y, 0, self.u, self.v, self.w, self.h, 0)
     
-# TODO: make this an inherited object of MiscObject :3
-class Player:
-    def __init__(self, game, x, y, velo_x, velo_y, onAir, isTouchingWall, wasTouchingWall, objectMassValue, jetpack):
-        self.game = game
-        self.x = x
-        self.y = y
-        self.velo_x = velo_x
-        self.velo_y = velo_y
-        self.onAir = onAir
-        self.isTouchingWall = isTouchingWall
-        self.wasTouchingWall = wasTouchingWall
-        self.objectMassValue = objectMassValue
+# TODO: modular sound effects. player originally had different sound effects but since functions are getting inherited now its using the same sound stuff from MiscObject. Maybe can create a sound array something..?
+class Player(MiscObject):
+    def __init__(self, game, x, y, vx, vy, u, v, w, h, onAir, isTouchingWall, wasTouchingWall, objectMassValue, isPlayer, jetpack, bounceSound):
         self.jetpack = jetpack
+        #isPlayer True
+        super().__init__(game, x, y, vx, vy, u, v, w, h, onAir, isTouchingWall, wasTouchingWall, objectMassValue, isPlayer, bounceSound)
 
     def update(self):
         if(pyxel.btn(pyxel.KEY_D)):
-            self.velo_x += 0.1
+            self.vx += 0.1
 
         if(pyxel.btn(pyxel.KEY_A)):
-            self.velo_x -= 0.1
+            self.vx -= 0.1
 
         if(pyxel.btn(pyxel.KEY_SPACE)):
             if(self.jetpack):   
                 pyxel.play(0,3)
-                self.velo_y -= 0.5
+                self.vy -= 0.5
                 self.onAir = True
             elif(not self.onAir):
-                self.velo_y -= 5
+                self.vy -= 5
                 self.onAir = True
                 pyxel.play(0,0)
 
+        print(f"velo_x: {self.vx:.2f}, x: {self.x:.2f}, isTouchingWall: {self.isTouchingWall}, wasTouchingWall: {self.wasTouchingWall}")
+        print(f"velo_y: {self.vy:.2f}, y: {self.y:.2f}, onAir: {self.onAir}")
+
         if(pyxel.btn(pyxel.KEY_0)):
-            self.velo_x = 0
-            self.velo_y = 0
+            self.vx = 0
+            self.vy = 0
 
         if(pyxel.btnp(pyxel.KEY_J)):
             self.jetpack = not self.jetpack
             self.game.statusMessage = f"jetpack: {self.jetpack}"
 
-
-        #what if you add a platform or something......?
-        if(self.y<_floorPos):
-            self.onAir = True
-
-        self.velo_y += self.game.gravity
-        self.y += self.velo_y
-        self.x += self.velo_x
-
-        print(f"velo_x: {self.velo_x:.2f}, x: {self.x:.2f}, isTouchingWall: {self.isTouchingWall}, wasTouchingWall: {self.wasTouchingWall}")
-        print(f"velo_y: {self.velo_y:.2f}, y: {self.y:.2f}, onAir: {self.onAir}")
-
-        self.x = min(self.x, _rightWallPos)
-        self.x = max(0, self.x)
-        self.y = min(self.y, _floorPos)
-        self.y = max(0, self.y)
-
-        if((self.x <= 0) or (self.x >= _rightWallPos)):
-            if(self.game.bouncyModeOn_x):
-                #bounce it!
-                self.velo_x = self.velo_x * -1
-                ParticleCreate(self.game, self.x, self.y)
-            else:
-                #ram it
-                self.velo_x = 0
-
-            self.isTouchingWall = True
-        else:
-            self.isTouchingWall = False
-            self.wasTouchingWall = False
-
-        #can create more particles the more velocity it has
-        if((self.y>=_floorPos)):
-            if(self.game.bouncyModeOn_y):
-                #bounce!
-                self.velo_y = self.velo_y * -1
-                if(abs(self.velo_y) > 1):
-                    ParticleCreate(self.game, self.x, self.y)
-            else:
-                #ramm
-                self.velo_y=0
-
-            if(self.onAir):
-                pyxel.play(0, 2)
-                self.onAir = False
-
-        if(self.y==0):
-            #bounce
-            if(self.game.bouncyModeOn_y):
-                self.velo_y = self.velo_y * -1
-                ParticleCreate(self.game, self.x, self.y)
-                pyxel.play(0,2)
-            else:
-                #ram!
-                self.velo_y=0
-
-        if(abs(self.velo_x) > 2 and not self.onAir):
-            ParticleCreate(self.game, self.x+8, self.y+10)
-
-        if(self.isTouchingWall and not self.wasTouchingWall):
-            pyxel.play(0,2)
-            self.wasTouchingWall = True
-
-        self.velo_x, self.velo_y = calculateFriction(self.game, True, self.velo_x, self.velo_y, self.objectMassValue, self.onAir)
-
-        
-    def draw(self):
-        pyxel.blt(self.x,self.y,0,0,0,16,16, 0)
+        super().update()
 
 
 Game(_gravityVal, False, False, "", True)
